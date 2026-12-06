@@ -1,0 +1,289 @@
+-- UI
+-- Interfaz visual independiente: no incluye referencias a creadores,
+-- sistemas de spawn, escaneo ni acciones de juego.
+
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+
+local player = Players.LocalPlayer
+local guiName = "UI_Standalone"
+
+local function getParent()
+    if typeof(gethui) == "function" then
+        local ok, hui = pcall(gethui)
+        if ok and hui then return hui end
+    end
+    local ok, core = pcall(function()
+        return game:GetService("CoreGui")
+    end)
+    if ok and core then return core end
+    return player:WaitForChild("PlayerGui")
+end
+
+local parent = getParent()
+local old = parent:FindFirstChild(guiName)
+if old then old:Destroy() end
+
+local C = {
+    bg = Color3.fromRGB(13, 14, 18),
+    panel = Color3.fromRGB(20, 22, 28),
+    panel2 = Color3.fromRGB(27, 29, 37),
+    line = Color3.fromRGB(53, 56, 68),
+    text = Color3.fromRGB(238, 239, 244),
+    muted = Color3.fromRGB(150, 154, 168),
+    accent = Color3.fromRGB(170, 135, 255),
+    on = Color3.fromRGB(120, 91, 210),
+}
+
+local function make(class, props, parentObject)
+    local obj = Instance.new(class)
+    for k, v in pairs(props or {}) do obj[k] = v end
+    obj.Parent = parentObject
+    return obj
+end
+
+local gui = make("ScreenGui", {
+    Name = guiName,
+    ResetOnSpawn = false,
+    IgnoreGuiInset = true,
+    ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+}, parent)
+
+local root = make("Frame", {
+    Name = "Window",
+    Size = UDim2.fromOffset(560, 370),
+    Position = UDim2.new(0.5, -280, 0.5, -185),
+    BackgroundColor3 = C.bg,
+    BorderSizePixel = 0,
+    Active = true
+}, gui)
+make("UICorner", {CornerRadius = UDim.new(0, 8)}, root)
+make("UIStroke", {Color = C.line, Thickness = 1}, root)
+
+local top = make("Frame", {
+    Size = UDim2.new(1, 0, 0, 48),
+    BackgroundColor3 = C.panel,
+    BorderSizePixel = 0
+}, root)
+make("UICorner", {CornerRadius = UDim.new(0, 8)}, top)
+
+make("TextLabel", {
+    Position = UDim2.fromOffset(18, 0),
+    Size = UDim2.new(1, -100, 1, 0),
+    BackgroundTransparency = 1,
+    Text = "UI",
+    Font = Enum.Font.GothamBold,
+    TextSize = 18,
+    TextColor3 = C.text,
+    TextXAlignment = Enum.TextXAlignment.Left
+}, top)
+
+local close = make("TextButton", {
+    Size = UDim2.fromOffset(30, 30),
+    Position = UDim2.new(1, -40, 0, 9),
+    BackgroundColor3 = C.panel2,
+    Text = "×",
+    Font = Enum.Font.Gotham,
+    TextSize = 20,
+    TextColor3 = C.muted,
+    AutoButtonColor = false,
+    BorderSizePixel = 0
+}, top)
+make("UICorner", {CornerRadius = UDim.new(0, 5)}, close)
+close.MouseButton1Click:Connect(function() gui:Destroy() end)
+
+local sidebar = make("Frame", {
+    Position = UDim2.fromOffset(12, 60),
+    Size = UDim2.fromOffset(145, 298),
+    BackgroundColor3 = C.panel,
+    BorderSizePixel = 0
+}, root)
+make("UICorner", {CornerRadius = UDim.new(0, 6)}, sidebar)
+
+local content = make("ScrollingFrame", {
+    Position = UDim2.fromOffset(168, 60),
+    Size = UDim2.new(1, -180, 1, -72),
+    BackgroundColor3 = C.panel,
+    BorderSizePixel = 0,
+    ScrollBarThickness = 3,
+    ScrollBarImageColor3 = C.accent,
+    CanvasSize = UDim2.new(0, 0, 0, 0),
+    AutomaticCanvasSize = Enum.AutomaticSize.Y
+}, root)
+make("UICorner", {CornerRadius = UDim.new(0, 6)}, content)
+make("UIPadding", {
+    PaddingTop = UDim.new(0, 12),
+    PaddingBottom = UDim.new(0, 12),
+    PaddingLeft = UDim.new(0, 12),
+    PaddingRight = UDim.new(0, 12)
+}, content)
+
+local contentLayout = make("UIListLayout", {
+    Padding = UDim.new(0, 8),
+    SortOrder = Enum.SortOrder.LayoutOrder
+}, content)
+
+local tabLayout = make("UIListLayout", {
+    Padding = UDim.new(0, 6),
+    SortOrder = Enum.SortOrder.LayoutOrder
+}, sidebar)
+
+local pages = {}
+local tabButtons = {}
+local function clearPage()
+    for _, child in ipairs(content:GetChildren()) do
+        if child:IsA("GuiObject") and child ~= contentLayout then
+            child:Destroy()
+        end
+    end
+end
+
+local function section(title)
+    make("TextLabel", {
+        Size = UDim2.new(1, -4, 0, 25),
+        BackgroundTransparency = 1,
+        Text = title,
+        Font = Enum.Font.GothamBold,
+        TextSize = 13,
+        TextColor3 = C.accent,
+        TextXAlignment = Enum.TextXAlignment.Left
+    }, content)
+end
+
+local function addToggle(label, defaultValue)
+    local row = make("Frame", {
+        Size = UDim2.new(1, -4, 0, 42),
+        BackgroundColor3 = C.panel2,
+        BorderSizePixel = 0
+    }, content)
+    make("UICorner", {CornerRadius = UDim.new(0, 5)}, row)
+
+    make("TextLabel", {
+        Position = UDim2.fromOffset(12, 0),
+        Size = UDim2.new(1, -70, 1, 0),
+        BackgroundTransparency = 1,
+        Text = label,
+        Font = Enum.Font.GothamMedium,
+        TextSize = 12,
+        TextColor3 = C.text,
+        TextXAlignment = Enum.TextXAlignment.Left
+    }, row)
+
+    local switch = make("TextButton", {
+        AnchorPoint = Vector2.new(1, 0.5),
+        Position = UDim2.new(1, -10, 0.5, 0),
+        Size = UDim2.fromOffset(38, 21),
+        BackgroundColor3 = defaultValue and C.on or C.line,
+        Text = "",
+        AutoButtonColor = false,
+        BorderSizePixel = 0
+    }, row)
+    make("UICorner", {CornerRadius = UDim.new(1, 0)}, switch)
+
+    local knob = make("Frame", {
+        Size = UDim2.fromOffset(15, 15),
+        Position = defaultValue and UDim2.new(1, -18, 0.5, -7) or UDim2.fromOffset(3, 3),
+        BackgroundColor3 = Color3.fromRGB(245, 245, 250),
+        BorderSizePixel = 0
+    }, switch)
+    make("UICorner", {CornerRadius = UDim.new(1, 0)}, knob)
+
+    local enabled = defaultValue == true
+    switch.MouseButton1Click:Connect(function()
+        enabled = not enabled
+        TweenService:Create(switch, TweenInfo.new(0.15), {
+            BackgroundColor3 = enabled and C.on or C.line
+        }):Play()
+        TweenService:Create(knob, TweenInfo.new(0.15), {
+            Position = enabled and UDim2.new(1, -18, 0.5, -7) or UDim2.fromOffset(3, 3)
+        }):Play()
+    end)
+end
+
+local function addTab(name, build)
+    local button = make("TextButton", {
+        Size = UDim2.new(1, -12, 0, 36),
+        BackgroundColor3 = C.panel2,
+        BackgroundTransparency = 1,
+        Text = name,
+        Font = Enum.Font.GothamMedium,
+        TextSize = 12,
+        TextColor3 = C.muted,
+        AutoButtonColor = false,
+        BorderSizePixel = 0
+    }, sidebar)
+    make("UICorner", {CornerRadius = UDim.new(0, 5)}, button)
+
+    local function select()
+        for _, b in ipairs(tabButtons) do
+            b.BackgroundTransparency = 1
+            b.TextColor3 = C.muted
+        end
+        button.BackgroundTransparency = 0
+        button.BackgroundColor3 = C.panel2
+        button.TextColor3 = C.text
+        clearPage()
+        build()
+    end
+    button.MouseButton1Click:Connect(select)
+    table.insert(tabButtons, button)
+    return select
+end
+
+local firstSelect
+firstSelect = addTab("Inicio", function()
+    section("GENERAL")
+    addToggle("Opción 1", false)
+    addToggle("Opción 2", false)
+    addToggle("Opción 3", false)
+end)
+
+addTab("Visual", function()
+    section("VISUAL")
+    addToggle("Mostrar interfaz", false)
+    addToggle("Indicadores", false)
+    addToggle("Efectos visuales", false)
+end)
+
+addTab("Jugador", function()
+    section("JUGADOR")
+    addToggle("Vista compacta", false)
+    addToggle("Interfaz reducida", false)
+end)
+
+addTab("Configuración", function()
+    section("CONFIGURACIÓN")
+    addToggle("Animaciones", true)
+    addToggle("Notificaciones", true)
+end)
+
+firstSelect()
+
+-- Arrastre con mouse o pantalla táctil.
+local dragging = false
+local dragInput, dragStart, startPos
+top.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = root.Position
+        dragInput = input
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                dragging = false
+            end
+        end)
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input == dragInput) then
+        local delta = input.Position - dragStart
+        root.Position = UDim2.new(
+            startPos.X.Scale, startPos.X.Offset + delta.X,
+            startPos.Y.Scale, startPos.Y.Offset + delta.Y
+        )
+    end
+end)
